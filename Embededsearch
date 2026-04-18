@@ -1,0 +1,112 @@
+import streamlit as st
+import os
+
+from langchain_community.document_loaders import YoutubeLoader
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_community.embeddings import HuggingFaceEmbeddings
+from langchain_community.vectorstores import Chroma
+
+os.environ["USER_AGENT"] = "Mozilla/5.0"
+
+st.set_page_config(page_title="YouTube Semantic Search", layout="wide")
+
+# ✅ FIXED DARK BACKGROUND + BUTTON HOVER
+st.markdown("""
+<style>
+
+/* 🌙 Full app background */
+.stApp {
+    background-color: #ffffff   !important;
+}
+
+/* 🧾 Text color */
+html, body, [class*="css"] {
+    color: white !important;
+}
+
+/* ✨ Button hover effect */
+div.stButton > button {
+    transition: all 0.2s ease !important;
+    border-radius: 8px;
+}
+
+div.stButton > button:hover {
+    transform: scale(1.05);
+    background-color: #ff4b4b !important;
+    color: white !important;
+}
+
+/* 🧾 Input box style */
+div.stTextInput input {
+    background-color: #1c1f26 !important;
+    color: white !important;
+    border-radius: 8px;
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+# 🎨 Header
+st.markdown(
+    "<h1 style='text-align: center; color: #ff4b4b;'>🎬 YouTube Semantic Search</h1>",
+    unsafe_allow_html=True
+)
+st.markdown(
+    "<p style='text-align: center;'>Search inside videos using AI 🔍</p>",
+         unsafe_allow_html=True
+)
+
+# 🔹 Layout columns
+col1, col2 = st.columns([2,1])
+
+with col1:
+    video_url = st.text_input("📌 Enter YouTube URL")
+    
+
+with col2:
+    process_btn = st.button("🚀 Process Video")
+
+# 🔹 Session state
+if "db" not in st.session_state:
+    st.session_state.db = None
+
+# 🔹 Process Video
+if process_btn and video_url:
+    with st.spinner("⏳ Loading video & creating embeddings..."):
+        loader = YoutubeLoader.from_youtube_url(video_url)
+        docs = loader.load()
+
+        splitter = RecursiveCharacterTextSplitter(
+            chunk_size=500,
+            chunk_overlap=50
+        )
+        chunks = splitter.split_documents(docs)
+
+        embedding = HuggingFaceEmbeddings(
+            model_name="sentence-transformers/all-MiniLM-L6-v2"
+        )
+
+        st.session_state.db = Chroma.from_documents(chunks, embedding)
+
+    st.success("✅ Video processed! Now search below 👇")
+
+# 🔍 Search Section
+query = st.text_input("🔍 Ask something from the video")
+
+search_btn = st.button("🔎 Search")
+
+# 🔹 Search logic
+if search_btn and query:
+    if st.session_state.db is None:
+        st.warning("⚠️ Please process a video first!")
+    else:
+        with st.spinner("🔍 Searching..."):
+            results = st.session_state.db.similarity_search(query, k=3)
+
+        st.subheader("📄 Results")
+
+        for i, res in enumerate(results):
+            with st.container():
+                st.markdown(f"### Result {i+1}")
+                st.info(res.page_content)
+                st.markdown("---")
